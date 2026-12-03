@@ -402,6 +402,10 @@ Error: connect ERR_ACCESS_DENIED Access to this API has been restricted. Use --a
 
 <!-- YAML
 added: v25.0.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/REPLACEME
+    description: The flag accepts the IP addresses and ports to allow.
 -->
 
 > Stability: 1.1 - Active development
@@ -410,6 +414,23 @@ When using the [Permission Model][], the process will not be able to access
 network by default.
 Attempts to do so will throw an `ERR_ACCESS_DENIED` unless the
 user explicitly passes the `--allow-net` flag when starting Node.js.
+
+Without a value, `--allow-net` allows all network access. With a value, it
+allows access to the given IP addresses only. The value must directly follow
+the flag, as in `--allow-net=127.0.0.1`: the argument that comes after
+`--allow-net` is never taken as its value.
+
+The valid values are:
+
+* `*` - Allows all network access, same as `--allow-net`.
+* An IP address, for example `--allow-net=127.0.0.1` or `--allow-net=::1`. It
+  allows every port of that address.
+* An IP address and a port, for example `--allow-net=127.0.0.1:8080` or
+  `--allow-net=[::1]:8080`. It allows that port of that address only.
+
+Multiple values can be passed by repeating the flag, or by separating them with
+commas: `--allow-net=127.0.0.1:8080,10.0.0.5`. See [Network permissions][] for
+details.
 
 Example:
 
@@ -428,6 +449,23 @@ $ node --permission index.js
 Error: connect ERR_ACCESS_DENIED Access to this API has been restricted. Use --allow-net to manage permissions.
   code: 'ERR_ACCESS_DENIED',
 }
+```
+
+```js
+const net = require('node:net');
+
+net.connect(8080, '127.0.0.1').on('connect', () => {
+  console.log('connected to port 8080');
+});
+net.connect(8081, '127.0.0.1').on('error', (err) => {
+  console.log(err.code);
+});
+```
+
+```console
+$ node --permission --allow-net=127.0.0.1:8080 index.js
+ERR_ACCESS_DENIED
+connected to port 8080
 ```
 
 ### `--allow-openssl-store`
@@ -4987,6 +5025,7 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # prints 12
 [Loading ECMAScript modules using `require()`]: modules.md#loading-ecmascript-modules-using-require
 [Module resolution and loading]: packages.md#module-resolution-and-loading
 [Navigator API]: globals.md#navigator
+[Network permissions]: permissions.md#network-permissions
 [Node.js issue tracker]: https://github.com/nodejs/node/issues
 [OSSL_PROVIDER-legacy]: https://www.openssl.org/docs/man3.0/man7/OSSL_PROVIDER-legacy.html
 [Package maps]: packages.md#package-maps

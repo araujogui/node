@@ -125,6 +125,79 @@ describe('Permission model config file support', () => {
     }
   });
 
+  it('should load network rules from config file', async () => {
+    const has = (...references) => [
+      '-p',
+      `[${references.map((r) => JSON.stringify(r) ?? 'undefined')}]
+         .map((r) => process.permission.has('net', r)).join()`,
+    ];
+    const run = (config, ...args) => spawnPromisified(process.execPath, [
+      '--permission',
+      `--config-file=${fixtures.path('permission', config)}`,
+      ...args,
+    ]);
+
+    // An array of rules
+    {
+      const result = await run(
+        'config-net-scope.json',
+        ...has(undefined, '127.0.0.1:8080', '127.0.0.1:1', '10.0.0.1:1', '[::1]:443', '[::1]:1'));
+      assert.strictEqual(result.stdout.trim(), 'false,true,false,true,true,false');
+      assert.strictEqual(result.code, 0, result.stderr);
+    }
+
+    // A single rule
+    {
+      const result = await run(
+        'config-net-scope-string.json',
+        ...has(undefined, '127.0.0.1:8080', '127.0.0.1:1'));
+      assert.strictEqual(result.stdout.trim(), 'false,true,false');
+      assert.strictEqual(result.code, 0, result.stderr);
+    }
+
+    // `true` allows everything
+    {
+      const result = await run(
+        'config-net-inspector.json',
+        ...has(undefined, '127.0.0.1:8080', 'example.com'));
+      assert.strictEqual(result.stdout.trim(), 'true,true,true');
+      assert.strictEqual(result.code, 0, result.stderr);
+    }
+
+    // `false` allows nothing
+    {
+      const result = await run(
+        'config-net-false.json',
+        ...has(undefined, '127.0.0.1:8080'));
+      assert.strictEqual(result.stdout.trim(), 'false,false');
+      assert.strictEqual(result.code, 0, result.stderr);
+    }
+
+    // The command line adds to the config file
+    {
+      const result = await run(
+        'config-net-scope-string.json',
+        '--allow-net=10.0.0.1',
+        ...has(undefined, '127.0.0.1:8080', '10.0.0.1:1', '10.0.0.2:1'));
+      assert.strictEqual(result.stdout.trim(), 'false,true,true,false');
+      assert.strictEqual(result.code, 0, result.stderr);
+    }
+
+    // Invalid rules
+    {
+      const result = await run('config-net-invalid.json', '-p', '1');
+      assert.match(result.stderr, /--allow-net must be '\*', or IP addresses/);
+      assert.strictEqual(result.code, 9);
+    }
+
+    // Invalid type
+    {
+      const result = await run('config-net-number.json', '-p', '1');
+      assert.match(result.stderr, /Invalid value for --allow-net/);
+      assert.strictEqual(result.code, 9);
+    }
+  });
+
   it('should load addons and wasi permissions from config file', async () => {
     const configPath = fixtures.path('permission/config-addons-wasi.json');
 

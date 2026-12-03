@@ -177,7 +177,9 @@ void PipeWrap::Bind(const FunctionCallbackInfo<Value>& args) {
   Environment* env = wrap->env();
   node::Utf8Value name(env->isolate(), args[0]);
   THROW_IF_INSUFFICIENT_PERMISSIONS(
-      env, permission::PermissionScope::kNet, name.ToStringView());
+      env,
+      permission::PermissionScope::kNet,
+      permission::WholeScopeResource{name.ToStringView()});
   int err =
       uv_pipe_bind2(&wrap->handle_, *name, name.length(), UV_PIPE_NO_TRUNCATE);
   args.GetReturnValue().Set(err);
@@ -252,7 +254,10 @@ void PipeWrap::Connect(const FunctionCallbackInfo<Value>& args) {
   node::Utf8Value name(env->isolate(), args[1]);
 
   ERR_ACCESS_DENIED_IF_INSUFFICIENT_PERMISSIONS(
-      env, permission::PermissionScope::kNet, name.ToStringView(), args);
+      env,
+      permission::PermissionScope::kNet,
+      permission::WholeScopeResource{name.ToStringView()},
+      args);
 
   ConnectWrap* req_wrap =
       new ConnectWrap(env, req_wrap_obj, AsyncWrap::PROVIDER_PIPECONNECTWRAP);
