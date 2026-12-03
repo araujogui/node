@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include "node_constants.h"
@@ -168,6 +169,7 @@ class EnvironmentOptions : public Options {
   std::vector<std::string> allow_env;
   std::vector<std::string> allow_fs_read;
   std::vector<std::string> allow_fs_write;
+  std::vector<std::string> allow_net;
   std::vector<std::string> disable_warnings;
   std::vector<std::string> bench_reporter;
   std::vector<std::string> bench_reporter_destination;
@@ -236,7 +238,6 @@ class EnvironmentOptions : public Options {
   DEFINE_BOOL_FIELD(allow_fs_vfs) = false;
   DEFINE_BOOL_FIELD(allow_inspector) = false;
   DEFINE_BOOL_FIELD(allow_child_process) = false;
-  DEFINE_BOOL_FIELD(allow_net) = false;
   DEFINE_BOOL_FIELD(allow_wasi) = false;
   DEFINE_BOOL_FIELD(allow_ffi) = false;
   DEFINE_BOOL_FIELD(allow_openssl_store) = false;
@@ -484,6 +485,14 @@ HostPort SplitHostPort(const std::string& arg,
                        std::vector<std::string>* errors);
 void GetOptions(const v8::FunctionCallbackInfo<v8::Value>& args);
 std::string GetBashCompletion();
+
+// Whether `name` is a list option that takes a value only when it is written
+// as `--option=value`, so that `--option` on its own never consumes the
+// argument that follows it. On its own it adds `*` to the list, and
+// `--no-option` empties the list.
+inline bool IsOptionalValueListOption(std::string_view name) {
+  return name == "--allow-net";
+}
 
 enum OptionType {
   kNoOp,

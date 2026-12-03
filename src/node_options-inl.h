@@ -459,14 +459,30 @@ void OptionsParser<Options>::Parse(
 
     const OptionInfo& info = it->second;
 
+    // Whether the option is a list that takes a value only when it is written
+    // as `--option=value`. `--option` adds `*`, and `--no-option` empties it.
+    const bool optional_list_value = IsOptionalValueListOption(name);
+
     // Some V8 options can be negated and they are validated by V8 later.
-    if (is_negation && info.type != kBoolean && info.type != kV8Option) {
+    if (is_negation && info.type != kBoolean && info.type != kV8Option &&
+        !optional_list_value) {
       errors->push_back(NegationImpliesBooleanError(arg));
       break;
     }
 
     std::string value;
-    if (info.type != kBoolean && info.type != kNoOp && info.type != kV8Option) {
+    if (optional_list_value) {
+      if (equals_index == std::string::npos) {
+        value = "*";
+      } else {
+        value = arg.substr(equals_index + 1);
+        if (value.empty() || is_negation) {
+          missing_argument();
+          break;
+        }
+      }
+    } else if (info.type != kBoolean && info.type != kNoOp &&
+               info.type != kV8Option) {
       // `--run` may be passed without a script name to list available scripts,
       // so an omitted value is not an error and must not swallow a later flag.
       const bool optional_value = name == "--run";
@@ -526,8 +542,12 @@ void OptionsParser<Options>::Parse(
         *Lookup<std::string>(info.field, options) = value;
         break;
       case kStringList:
-        Lookup<std::vector<std::string>>(info.field, options)
-            ->emplace_back(std::move(value));
+        if (is_negation) {
+          Lookup<std::vector<std::string>>(info.field, options)->clear();
+        } else {
+          Lookup<std::vector<std::string>>(info.field, options)
+              ->emplace_back(std::move(value));
+        }
         break;
       case kHostPort:
         Lookup<HostPort>(info.field, options)

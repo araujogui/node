@@ -20,6 +20,7 @@
 #include "node_snapshotable.h"
 #include "node_v8_platform-inl.h"
 #include "node_worker.h"
+#include "permission/net_permission.h"
 #if HAVE_OPENSSL
 #include "ncrypto.h"
 #endif
@@ -1223,8 +1224,10 @@ Environment::Environment(IsolateData* isolate_data,
                           permission::PermissionScope::kFileSystemWrite);
     }
 
-    if (options_->allow_net) {
-      permission()->Apply(this, args, permission::PermissionScope::kNet);
+    if (!options_->allow_net.empty()) {
+      permission()->Apply(this,
+                          permission::ParseNetAllowList(options_->allow_net),
+                          permission::PermissionScope::kNet);
     }
   }
 }

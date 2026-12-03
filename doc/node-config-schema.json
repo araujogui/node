@@ -180,7 +180,21 @@
               "description": "allow use of inspector when any permissions are set"
             },
             "allow-net": {
-              "type": "boolean",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
               "description": "allow use of network when any permissions are set"
             },
             "allow-openssl-store": {
@@ -1031,7 +1045,21 @@
               "description": "allow use of inspector when any permissions are set"
             },
             "allow-net": {
-              "type": "boolean",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
               "description": "allow use of network when any permissions are set"
             },
             "allow-openssl-store": {

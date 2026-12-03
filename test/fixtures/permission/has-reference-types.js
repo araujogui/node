@@ -16,7 +16,7 @@ const deniedFile = process.env.DENIED_FILE;
   }, { code: 'ERR_INVALID_URL_SCHEME' });
 }
 
-// Non-fs scopes like net ignore the reference, so a non-file: URL must not be rejected here.
+// Non-fs scopes like net do not take paths, so a non-file: URL must not be rejected here.
 {
   assert.strictEqual(process.permission.has('net', new URL('https://example.com')), false);
 }

@@ -8,6 +8,7 @@
 #include "node_internals.h"
 #include "node_sea.h"
 #include "permission/env_permission.h"
+#include "permission/net_permission.h"
 #include "uv.h"
 #if HAVE_OPENSSL
 #include "ncrypto.h"
@@ -340,6 +341,14 @@ void EnvironmentOptions::CheckOptions(std::vector<std::string>* errors,
     }
   }
 
+  for (const std::string& rule : permission::ParseNetAllowList(allow_net)) {
+    if (!permission::IsValidNetAllowRule(rule)) {
+      errors->push_back("--allow-net must be '*', or IP addresses that may "
+                        "each be followed by a port");
+      break;
+    }
+  }
+
   if (!unhandled_rejections.empty() &&
       unhandled_rejections != "warn-with-error-code" &&
       unhandled_rejections != "throw" &&
@@ -537,7 +546,7 @@ static bool AddOptionTypeToObject(Isolate* isolate,
       type = "string";
       break;
     case 7:  // string array
-      type = "array";
+      type = IsOptionalValueListOption(option_name) ? "boolean|array" : "array";
       break;
     default:
       UNREACHABLE();
@@ -936,9 +945,8 @@ EnvironmentOptionsParser::EnvironmentOptionsParser() {
             OptionNamespaces::kPermissionNamespace);
   AddOption("--allow-net",
             "allow use of network when any permissions are set",
-            BOOL_FIELD(allow_net),
+            &EnvironmentOptions::allow_net,
             kAllowedInEnvvar,
-            false,
             OptionNamespaces::kPermissionNamespace);
   AddOption("--allow-wasi",
             "allow wasi when any permissions are set",

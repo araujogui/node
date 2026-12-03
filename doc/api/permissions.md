@@ -81,7 +81,9 @@ using the [`--allow-child-process`][] and [`--allow-worker`][] respectively.
 
 To grant access to environment variables, use [`--allow-env`][].
 
-To allow network access, use [`--allow-net`][] and for allowing native addons
+To allow network access, use [`--allow-net`][], which can be limited to a list
+of IP addresses and ports (see [Network permissions][]). For allowing native
+addons
 when using permission model, use the [`--allow-addons`][]
 flag. For WASI, use the [`--allow-wasi`][] flag. For FFI, use the
 [`--allow-ffi`][] flag. The [`node:ffi`](ffi.md) module is only available in
@@ -398,6 +400,78 @@ These measures do not change the environment of other processes. A process
 granted [`--allow-child-process`][] can read their environment through other
 programs.
 
+#### Network permissions
+
+When the Permission Model is enforced, the process cannot use the network
+unless [`--allow-net`][] is passed. On its own, the flag allows all network
+access. Given a list of IP addresses, it allows access to those addresses only:
+
+```console
+$ node --permission --allow-net=127.0.0.1:8080 --allow-net=10.0.0.5 index.js
+```
+
+The valid arguments for the flag are:
+
+* `*` - Allows all network access.
+* An IP address, such as `127.0.0.1` or `::1`. It allows every port of that
+  address.
+* An IP address and a port, such as `127.0.0.1:8080` or `[::1]:8080`. It allows
+  that port of that address only.
+
+Multiple values can be passed by repeating the flag, or by separating them with
+commas. The value must directly follow the flag, as in `--allow-net=127.0.0.1`.
+
+The same list applies to outgoing and to incoming traffic. Connecting to an
+address, sending datagrams to it, and binding a server or a socket to it all
+require a value that allows the address and the port:
+
+* `--allow-net=127.0.0.1:8080` allows connecting to port 8080 of `127.0.0.1`
+  and listening on port 8080 of `127.0.0.1`.
+* Listening on a port chosen by the operating system, as in
+  `server.listen(0, '127.0.0.1')`, requires port `0` to be allowed, either with
+  `--allow-net=127.0.0.1:0` or with `--allow-net=127.0.0.1`.
+* A server that is not given an address listens on the unspecified address,
+  `::` or `0.0.0.0`, which has to be allowed as such: `--allow-net=[::]:8080`.
+* A UDP socket is bound before it sends its first datagram, by default to port
+  `0` of `0.0.0.0` or `::`. Sending datagrams to `10.0.0.5` from such a socket
+  requires `--allow-net=10.0.0.5,0.0.0.0:0`.
+
+An IPv4 address and its IPv4-mapped IPv6 form (`::ffff:127.0.0.1`) are the same
+address. No other addresses are treated as equivalent: allowing `0.0.0.0` does
+not allow `127.0.0.1`.
+
+Only `--allow-net` without a value, or with `*`, allows anything that is not an
+operation on an IP address. With a list of addresses:
+
+* Host names cannot be resolved, so connecting to `localhost` or to
+  `example.com` is denied. Connect to an IP address instead.
+* Unix domain sockets and Windows named pipes cannot be used.
+* Sockets cannot be created from file descriptors other than the standard
+  streams and the IPC channel.
+
+[`permission.has()`][] accepts an IP address, with or without a port,
+as the reference of the `net` scope. An address without a port stands for every
+port of that address. A `URL` stands for its host and its port, or for the
+default port of its protocol:
+
+```js
+// node --permission --allow-net=127.0.0.1:8080,10.0.0.5 index.js
+process.permission.has('net'); // false
+process.permission.has('net', '127.0.0.1:8080'); // true
+process.permission.has('net', '127.0.0.1:8081'); // false
+process.permission.has('net', '127.0.0.1'); // false
+process.permission.has('net', '10.0.0.5'); // true
+process.permission.has('net', new URL('http://10.0.0.5/')); // true
+```
+
+[`permission.drop()`][] revokes a value that was passed to `--allow-net`, given
+the same address and port:
+
+```js
+process.permission.drop('net', '127.0.0.1:8080');
+process.permission.has('net', '127.0.0.1:8080'); // false
+```
+
 #### Configuration file support
 
 In addition to passing permission flags on the command line, they can also be
@@ -414,13 +488,16 @@ Example `node.config.json`:
     "allow-fs-write": ["./bar"],
     "allow-child-process": true,
     "allow-worker": true,
-    "allow-net": true,
+    "allow-net": ["127.0.0.1:8080"],
     "allow-addons": false,
     "allow-ffi": false,
     "allow-openssl-store": false
   }
 }
 ```
+
+`allow-net` is either `true`, to allow all network access, or the values that
+[`--allow-net`][] accepts, as a string or as an array of strings.
 
 When the `permission` namespace is present in the configuration file, Node.js
 automatically enables the `--permission` flag. Run with:
@@ -556,6 +633,7 @@ Developers relying on --permission to sandbox untrusted code should be aware tha
   permission model enabled, you must ensure that no paths to which access has
   been granted contain relative symbolic links.
 
+[Network permissions]: #network-permissions
 [Security Policy]: https://github.com/nodejs/node/blob/main/SECURITY.md
 [URI filenames]: https://www.sqlite.org/uri.html
 [`--allow-addons`]: cli.md#--allow-addons

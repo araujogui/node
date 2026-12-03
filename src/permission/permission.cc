@@ -10,6 +10,7 @@
 #include "permission/boolean_permission.h"
 #include "permission/env_permission.h"
 #include "permission/fs_permission.h"
+#include "permission/net_permission.h"
 #include "permission/permission_base.h"
 #include "v8-fast-api-calls.h"
 #include "v8-template.h"
@@ -268,7 +269,7 @@ Permission::Permission() : enabled_(false), warning_only_(false) {
 #undef V
 #define V(Name, _, __, ___)                                                    \
   nodes_[static_cast<size_t>(PermissionScope::k##Name)] =                      \
-      std::make_shared<AllowRevokePermission>();
+      std::make_shared<NetPermission>();
   NET_PERMISSIONS(V)
 #undef V
   env_permission_ = std::make_shared<EnvPermission>();
@@ -375,6 +376,14 @@ bool Permission::is_scope_granted(Environment* env,
                                   PermissionScope permission,
                                   std::string_view res) const {
   const bool result = is_granted_quiet(env, permission, res);
+  if (!result) Publish(env, permission, res, /*dropped=*/false);
+  return result;
+}
+
+bool Permission::is_whole_scope_granted(Environment* env,
+                                        PermissionScope permission,
+                                        std::string_view res) const {
+  const bool result = is_granted_quiet(env, permission, "");
   if (!result) Publish(env, permission, res, /*dropped=*/false);
   return result;
 }

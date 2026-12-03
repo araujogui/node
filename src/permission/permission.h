@@ -103,6 +103,13 @@ inline std::string NetResource(std::string_view address, uint32_t port) {
   return resource;
 }
 
+// A resource that is only granted when its whole scope is, such as a pipe,
+// which no value of --allow-net can name. `name` is what a denial reports.
+struct WholeScopeResource {
+  std::string_view name;
+  operator std::string_view() const { return name; }
+};
+
 class Permission {
  public:
   Permission();
@@ -114,6 +121,15 @@ class Permission {
       return true;
     }
     return is_scope_granted(env, permission, res);
+  }
+
+  FORCE_INLINE bool is_granted(Environment* env,
+                               PermissionScope permission,
+                               WholeScopeResource res) const {
+    if (!enabled_) [[likely]] {
+      return true;
+    }
+    return is_whole_scope_granted(env, permission, res.name);
   }
 
   // The check alone, without the diagnostics channel message a denial
@@ -156,6 +172,11 @@ class Permission {
   COLD_NOINLINE bool is_scope_granted(Environment* env,
                                       PermissionScope permission,
                                       std::string_view res = "") const;
+
+  // Whether everything in the scope is granted. A denial reports `res`.
+  COLD_NOINLINE bool is_whole_scope_granted(Environment* env,
+                                            PermissionScope permission,
+                                            std::string_view res) const;
 
   BaseObjectPtr<diagnostics_channel::Channel> GetOrCreateChannel(
       Environment* env, PermissionScope scope) const;

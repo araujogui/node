@@ -3200,6 +3200,9 @@ for the current process. Additional documentation is available in the
 <!-- YAML
 added: v20.0.0
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/REPLACEME
+    description: The `net` scope accepts an IP address and port as `reference`.
   - version: v26.12.0
     pr-url: https://github.com/nodejs/node/pull/65492
     description: The `reference` argument can be a `URL` or a `Uint8Array`.
@@ -3222,7 +3225,15 @@ the reference when the scope is File System means files and folders.
 
 For File System scopes, a `URL` reference must use the `file:` protocol and is
 converted to a path, while a `Uint8Array` reference is treated as the raw bytes
-of a path. Other scopes ignore the reference.
+of a path.
+
+For the `net` scope, the reference is an IP address that may be followed by a
+port, such as `127.0.0.1`, `127.0.0.1:8080`, `::1`, or `[::1]:8080`. Without a
+port, it stands for every port of the address. A `URL` reference stands for its
+host and its port, or for the default port of its protocol. See
+[Network permissions][].
+
+Other scopes ignore the reference.
 
 The available scopes are:
 
@@ -3244,6 +3255,8 @@ The available scopes are:
 process.permission.has('fs.read', './README.md');
 // Check if the process has read permission operations
 process.permission.has('fs.read');
+// Check if the process has permission to connect to port 8080 of 127.0.0.1
+process.permission.has('net', '127.0.0.1:8080');
 ```
 
 ### `process.permission.drop(scope[, reference])`
@@ -3253,6 +3266,9 @@ added:
  - v26.3.0
  - v24.20.0
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/REPLACEME
+    description: The `net` scope accepts an IP address and port as `reference`.
   - version: v26.12.0
     pr-url: https://github.com/nodejs/node/pull/65492
     description: The `reference` argument can be a `URL` or a `Uint8Array`.
@@ -3290,6 +3306,9 @@ granted. The reference passed to `drop()` must match the original grant:
 * If a directory was granted (e.g. `--allow-fs-read=/my/folder`), you cannot
   drop access to individual files inside it. You must drop the same directory
   that was granted. Any remaining grants continue to apply.
+* If an IP address was granted for every port (e.g. `--allow-net=127.0.0.1`),
+  you cannot drop access to one of its ports. If it was granted for a port
+  (e.g. `--allow-net=127.0.0.1:8080`), the reference must include that port.
 
 The available scopes are the same as [`process.permission.has()`][]:
 
@@ -4702,6 +4721,7 @@ cases:
 [Duplex]: stream.md#duplex-and-transform-streams
 [Event Loop]: https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick#understanding-processnexttick
 [LTS]: https://github.com/nodejs/Release
+[Network permissions]: permissions.md#network-permissions
 [Permission Model]: permissions.md#permission-model
 [Readable]: stream.md#readable-streams
 [Signal Events]: #signal-events

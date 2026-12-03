@@ -137,6 +137,17 @@ ParseResult ConfigReader::ProcessOptionValue(
         return ParseResult::InvalidContent;
       }
       switch (field_type) {
+        case simdjson::ondemand::json_type::boolean: {
+          bool result;
+          if (!options_parser::IsOptionalValueListOption(option_name) ||
+              option_value->get_bool().get(result)) {
+            FPrintF(stderr, "Invalid value for %s\n", option_name);
+            return ParseResult::InvalidContent;
+          }
+          output->push_back(result ? option_name
+                                   : "--no-" + option_name.substr(2));
+          break;
+        }
         case simdjson::ondemand::json_type::array: {
           std::vector<std::string> result;
           simdjson::ondemand::array raw_imports;
