@@ -35,6 +35,18 @@ const print = (...references) => [
   assert.strictEqual(stdout, 'true,true,true');
 }
 
+// Host names and IP addresses can be mixed.
+{
+  const { status, stdout, stderr } = run([
+    '--allow-net=example.com:443,127.0.0.1',
+    '--allow-net=LOCALHOST',
+    ...print(undefined, 'example.com:443', 'example.com:80', '127.0.0.1:1',
+             'localhost:1', 'example.org:443'),
+  ]);
+  assert.strictEqual(status, 0, stderr);
+  assert.strictEqual(stdout, 'false,true,false,true,true,false');
+}
+
 {
   const { status, stdout, stderr } = run(
     ['--allow-net', fixtures.path('permission', 'hello-world.js')]);
@@ -91,13 +103,17 @@ const print = (...references) => [
 
 // Invalid rules are rejected at startup.
 for (const value of [
-  'example.com',
-  'localhost:80',
+  '*.example.com',
+  'http://example.com',
+  'example.com:https',
+  'example..com',
+  '127.1',
   '127.0.0.1:port',
   '127.0.0.1:65536',
   '127.0.0.1/8',
-  '127.0.0.1,nope',
+  '127.0.0.1,not/valid',
   '[::1',
+  '[localhost]:80',
 ]) {
   const { status, stderr } = run([`--allow-net=${value}`, '-p', '1']);
   assert.strictEqual(status, 9, value);

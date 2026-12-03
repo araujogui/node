@@ -44,7 +44,8 @@ if (process.argv[2] === 'connect') {
       assert.strictEqual(err.code, 'ERR_ACCESS_DENIED');
     }));
 
-  // A host name is resolved before connecting, which the rules do not allow.
+  // A host name is resolved before connecting, which rules for IP addresses do
+  // not allow.
   net.connect(allowedPort, 'localhost')
     .on('connect', common.mustNotCall())
     .on('error', common.mustCall((err) => {

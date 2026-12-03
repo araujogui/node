@@ -29,6 +29,8 @@
 #include "node.h"
 #include "node_errors.h"
 #include "node_external_reference.h"
+#include "node_sockaddr-inl.h"
+#include "permission/net_permission.h"
 #include "req_wrap-inl.h"
 #include "util-inl.h"
 #include "uv.h"
@@ -1759,10 +1761,9 @@ Maybe<int> SoaTraits::Parse(QuerySoaWrap* wrap,
 }
 
 int ReverseTraits::Send(QueryReverseWrap* wrap, const char* name) {
-  permission::PermissionScope scope = permission::PermissionScope::kNet;
   Environment* env_holder = wrap->env();
 
-  if (!env_holder->permission()->is_granted(env_holder, scope, name))
+  if (!env_holder->permission()->is_net_lookup_granted(env_holder, name))
       [[unlikely]] {
     wrap->QueuePermissionModelResponseCallback(name);
     // Error will be returned in the callback
@@ -1863,6 +1864,17 @@ void AfterGetAddrInfo(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
 
   uint32_t n = 0;
   const uint8_t order = req_wrap->order();
+
+  if (status == 0 && !req_wrap->hostname().empty()) [[unlikely]] {
+    std::vector<SocketAddress> addresses;
+    for (auto p = res; p != nullptr; p = p->ai_next) {
+      if (p->ai_family == AF_INET || p->ai_family == AF_INET6) {
+        addresses.emplace_back(p->ai_addr);
+      }
+    }
+    env->permission()->net()->AddResolvedAddresses(req_wrap->hostname(),
+                                                   addresses);
+  }
 
   if (status == 0) {
     Local<Array> results = Array::New(env->isolate());
@@ -2010,10 +2022,22 @@ void GetAddrInfo(const FunctionCallbackInfo<Value>& args) {
   Local<Object> req_wrap_obj = args[0].As<Object>();
   node::Utf8Value hostname(env->isolate(), args[1]);
 
-  ERR_ACCESS_DENIED_IF_INSUFFICIENT_PERMISSIONS(
-      env, permission::PermissionScope::kNet, hostname.ToStringView(), args);
-
   std::string ascii_hostname = ada::idna::to_ascii(hostname.ToStringView());
+
+  if (!env->permission()->is_net_lookup_granted(env, ascii_hostname))
+      [[unlikely]] {
+    if (!env->permission()->warning_only()) {
+      Local<Value> err_access;
+      if (permission::CreateAccessDeniedError(
+              env, permission::PermissionScope::kNet, ascii_hostname)
+              .ToLocal(&err_access)) {
+        args.GetReturnValue().Set(err_access);
+      } else {
+        args.GetReturnValue().Set(UV_EACCES);
+      }
+      return;
+    }
+  }
 
   int32_t flags = 0;
   if (args[3]->IsInt32()) {
@@ -2040,6 +2064,11 @@ void GetAddrInfo(const FunctionCallbackInfo<Value>& args) {
 
   auto req_wrap =
       std::make_unique<GetAddrInfoReqWrap>(env, req_wrap_obj, order->Value());
+  // The addresses the name resolves to are granted to the rules of
+  // --allow-net for that name.
+  if (env->permission()->enabled()) [[unlikely]] {
+    req_wrap->set_hostname(ascii_hostname);
+  }
 
   struct addrinfo hints;
   memset(&hints, 0, sizeof(hints));
