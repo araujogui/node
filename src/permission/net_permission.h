@@ -21,18 +21,25 @@ class Environment;
 
 namespace permission {
 
-// An IP address or a host name, and optionally a port. As a rule of
-// --allow-net, it grants access to that host on that port, or on every port
-// when there is none.
+// An IP address, a range of IP addresses or a host name, and optionally a
+// port. As a rule of --allow-net, it grants access to those hosts on that
+// port, or on every port when there is none.
 struct NetRule {
   // The host name, as NormalizeNetHostName() returns it. Empty when the rule
-  // is for an IP address.
+  // is for IP addresses.
   std::string host;
-  // The IP address. Only set when `host` is empty.
+  // The IP address, or an address of the range. Only set when `host` is
+  // empty.
   SocketAddress address;
+  // The number of leading bits of `address` that the addresses of the range
+  // share, in CIDR notation. Without it, the rule is for `address` alone.
+  std::optional<uint8_t> prefix;
   std::optional<uint16_t> port;
 
   bool is_host() const { return !host.empty(); }
+  // The length of the prefix, which is the whole address when there is no
+  // range.
+  int prefix_length() const;
 };
 
 // Converts a host name to the form rules are compared in: in ASCII (Punycode
@@ -47,7 +54,9 @@ bool NormalizeNetHostName(std::string_view name, std::string* normalized);
 std::vector<std::string> ParseNetAllowList(std::span<const std::string> values);
 
 // Parses `<ipv4>`, `<ipv4>:<port>`, `<ipv6>`, `[<ipv6>]`, `[<ipv6>]:<port>`,
-// `<host name>` or `<host name>:<port>`.
+// `<host name>` or `<host name>:<port>`. An IP address can be followed by
+// `/<prefix length>` to form a range: `<ipv4>/<n>`, `<ipv4>/<n>:<port>`,
+// `<ipv6>/<n>`, `[<ipv6>]/<n>` or `[<ipv6>]/<n>:<port>`.
 bool ParseNetRule(std::string_view text, NetRule* rule);
 
 // Whether `rule` is `*` or something ParseNetRule() accepts.
@@ -55,8 +64,10 @@ bool IsValidNetAllowRule(std::string_view rule);
 
 // Whether `rule` grants access to `target`. An IPv4 address and its
 // IPv4-mapped IPv6 form are the same address. A target without a port stands
-// for every port of its host, which only a rule without a port grants. A rule
-// for a host name does not grant access to an IP address here: see
+// for every port of its host, which only a rule without a port grants. A
+// target that is a range stands for every address of the range, which only a
+// rule for a range that contains it grants. A rule for a host name does not
+// grant access to an IP address here: see
 // NetPermission::AddResolvedAddresses().
 bool NetRuleMatches(const NetRule& rule, const NetRule& target);
 

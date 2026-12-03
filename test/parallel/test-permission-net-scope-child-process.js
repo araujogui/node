@@ -16,7 +16,7 @@ const fixtures = require('../common/fixtures');
 
 const references = [undefined, '127.0.0.1:8080', '127.0.0.1:1', '10.0.0.1:1',
                     '[::1]:443', '[::1]:1', 'example.com:443',
-                    'example.com:80'];
+                    'example.com:80', '192.168.5.5:53', '192.168.5.5:80'];
 const check = () => [
   ...references.map((reference) => process.permission.has('net', reference)),
   process.permission.has('child'),
@@ -49,14 +49,15 @@ function run(args, expected, env = {}) {
 }
 
 const base = ['--permission', '--allow-fs-read=*'];
-const scoped = 'false,true,false,true,true,false,true,false,true,false';
-const all = 'true,true,true,true,true,true,true,true,true,false';
+const scoped =
+  'false,true,false,true,true,false,true,false,true,false,true,false';
+const all = 'true,true,true,true,true,true,true,true,true,true,true,false';
 
 // The rules are passed on to child processes.
 run([
   ...base,
   '--allow-net=127.0.0.1:8080,10.0.0.1',
-  '--allow-net=[::1]:443,example.com:443',
+  '--allow-net=[::1]:443,example.com:443,192.168.0.0/16:53',
   '--allow-child-process',
 ], scoped);
 
@@ -68,7 +69,7 @@ run([...base, '--allow-net=*', '--allow-child-process'], all);
 run([], scoped, {
   NODE_OPTIONS: '--permission --allow-fs-read=* --allow-child-process ' +
                 '--allow-net=127.0.0.1:8080,10.0.0.1 ' +
-                '--allow-net=[::1]:443,example.com:443',
+                '--allow-net=[::1]:443,example.com:443,192.168.0.0/16:53',
 });
 
 // From a configuration file.

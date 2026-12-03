@@ -76,10 +76,36 @@ TEST(NetPermissionTest, ParseNetRule) {
   EXPECT_EQ(rule.host, "localhost");
   EXPECT_EQ(rule.port, 8080);
 
-  // A rule for an IP address does not keep the host name of the rule that
-  // was parsed into the same object before it.
+  ASSERT_TRUE(ParseNetRule("10.0.0.0/8", &rule));
+  EXPECT_EQ(rule.address.address(), "10.0.0.0");
+  EXPECT_EQ(rule.prefix, 8);
+  EXPECT_EQ(rule.prefix_length(), 8);
+  EXPECT_FALSE(rule.port.has_value());
+
+  ASSERT_TRUE(ParseNetRule("192.168.1.0/24:443", &rule));
+  EXPECT_EQ(rule.address.address(), "192.168.1.0");
+  EXPECT_EQ(rule.prefix, 24);
+  EXPECT_EQ(rule.port, 443);
+
+  ASSERT_TRUE(ParseNetRule("fd00::/8", &rule));
+  EXPECT_EQ(rule.address.family(), AF_INET6);
+  EXPECT_EQ(rule.prefix, 8);
+  EXPECT_FALSE(rule.port.has_value());
+
+  ASSERT_TRUE(ParseNetRule("[2001:db8::]/32:53", &rule));
+  EXPECT_EQ(rule.address.address(), "2001:db8::");
+  EXPECT_EQ(rule.prefix, 32);
+  EXPECT_EQ(rule.port, 53);
+
+  // A rule for an IP address does not keep the host name or the range of
+  // the rule that was parsed into the same object before it.
+  ASSERT_TRUE(ParseNetRule("localhost", &rule));
   ASSERT_TRUE(ParseNetRule("127.0.0.1", &rule));
   EXPECT_FALSE(rule.is_host());
+  EXPECT_FALSE(rule.prefix.has_value());
+  EXPECT_EQ(rule.prefix_length(), 32);
+  ASSERT_TRUE(ParseNetRule("::1", &rule));
+  EXPECT_EQ(rule.prefix_length(), 128);
 }
 
 TEST(NetPermissionTest, NormalizeNetHostName) {
@@ -138,6 +164,13 @@ TEST(NetPermissionTest, IsValidNetAllowRule) {
   EXPECT_TRUE(IsValidNetAllowRule("example.com:443"));
   EXPECT_TRUE(IsValidNetAllowRule("localhost"));
   EXPECT_TRUE(IsValidNetAllowRule("localhost:0"));
+  EXPECT_TRUE(IsValidNetAllowRule("10.0.0.0/8"));
+  EXPECT_TRUE(IsValidNetAllowRule("0.0.0.0/0"));
+  EXPECT_TRUE(IsValidNetAllowRule("10.1.2.3/32:443"));
+  EXPECT_TRUE(IsValidNetAllowRule("fd00::/8"));
+  EXPECT_TRUE(IsValidNetAllowRule("::/0"));
+  EXPECT_TRUE(IsValidNetAllowRule("[fd00::]/8"));
+  EXPECT_TRUE(IsValidNetAllowRule("[fd00::]/128:443"));
 
   EXPECT_FALSE(IsValidNetAllowRule(""));
   EXPECT_FALSE(IsValidNetAllowRule("**"));
@@ -155,7 +188,21 @@ TEST(NetPermissionTest, IsValidNetAllowRule) {
   EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1: 80"));
   EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1:65536"));
   EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1:080808"));
-  EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1/8"));
+  EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1/"));
+  EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1/33"));
+  EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1/-1"));
+  EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1/+8"));
+  EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1/8/8"));
+  EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1/8x"));
+  EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1/255.0.0.0"));
+  EXPECT_FALSE(IsValidNetAllowRule("127.0.0.1:80/8"));
+  EXPECT_FALSE(IsValidNetAllowRule("::1/129"));
+  EXPECT_FALSE(IsValidNetAllowRule("[::1/64]"));
+  EXPECT_FALSE(IsValidNetAllowRule("[::1]/64x"));
+  EXPECT_FALSE(IsValidNetAllowRule("[::1]/"));
+  EXPECT_FALSE(IsValidNetAllowRule("example.com/24"));
+  EXPECT_FALSE(IsValidNetAllowRule("localhost/8:80"));
+  EXPECT_FALSE(IsValidNetAllowRule("/8"));
   EXPECT_FALSE(IsValidNetAllowRule("127.1"));
   EXPECT_FALSE(IsValidNetAllowRule("256.0.0.1"));
   EXPECT_FALSE(IsValidNetAllowRule(":80"));
@@ -209,6 +256,70 @@ TEST(NetPermissionTest, NetRuleMatches) {
   // A host name and an IP address never match each other.
   EXPECT_FALSE(Matches("localhost", "127.0.0.1:80"));
   EXPECT_FALSE(Matches("127.0.0.1", "localhost:80"));
+  EXPECT_FALSE(Matches("0.0.0.0/0", "localhost:80"));
+}
+
+TEST(NetPermissionTest, NetRuleMatchesRange) {
+  EXPECT_TRUE(Matches("10.0.0.0/8", "10.0.0.0:80"));
+  EXPECT_TRUE(Matches("10.0.0.0/8", "10.255.255.255:80"));
+  EXPECT_TRUE(Matches("10.0.0.0/8", "10.1.2.3"));
+  EXPECT_FALSE(Matches("10.0.0.0/8", "11.0.0.0:80"));
+  EXPECT_FALSE(Matches("10.0.0.0/8", "9.255.255.255:80"));
+
+  // The range is the same whichever of its addresses it is written with.
+  EXPECT_TRUE(Matches("10.1.2.3/8", "10.200.0.1:80"));
+
+  EXPECT_TRUE(Matches("192.168.1.0/24:443", "192.168.1.200:443"));
+  EXPECT_FALSE(Matches("192.168.1.0/24:443", "192.168.1.200:80"));
+  EXPECT_FALSE(Matches("192.168.1.0/24:443", "192.168.1.200"));
+  EXPECT_FALSE(Matches("192.168.1.0/24:443", "192.168.2.1:443"));
+
+  EXPECT_TRUE(Matches("192.168.1.128/25", "192.168.1.129:1"));
+  EXPECT_FALSE(Matches("192.168.1.128/25", "192.168.1.127:1"));
+  EXPECT_TRUE(Matches("10.1.2.3/32", "10.1.2.3:1"));
+  EXPECT_FALSE(Matches("10.1.2.3/32", "10.1.2.4:1"));
+  EXPECT_TRUE(Matches("10.1.2.2/31", "10.1.2.3:1"));
+  EXPECT_FALSE(Matches("10.1.2.2/31", "10.1.2.4:1"));
+
+  EXPECT_TRUE(Matches("0.0.0.0/0", "203.0.113.9:1"));
+  EXPECT_TRUE(Matches("0.0.0.0/0", "[::ffff:203.0.113.9]:1"));
+  EXPECT_FALSE(Matches("0.0.0.0/0", "[2001:db8::1]:1"));
+  EXPECT_FALSE(Matches("0.0.0.0/0", "[::1]:1"));
+
+  EXPECT_TRUE(Matches("fd00::/8", "[fd12:3456::1]:53"));
+  EXPECT_FALSE(Matches("fd00::/8", "[fe80::1]:53"));
+  EXPECT_TRUE(Matches("[2001:db8::]/32:53", "[2001:db8:ffff::1]:53"));
+  EXPECT_FALSE(Matches("[2001:db8::]/32:53", "[2001:db8:ffff::1]:54"));
+  EXPECT_FALSE(Matches("[2001:db8::]/32:53", "[2001:db9::1]:53"));
+  EXPECT_TRUE(Matches("2001:db8::/127", "[2001:db8::1]:1"));
+  EXPECT_FALSE(Matches("2001:db8::/127", "[2001:db8::2]:1"));
+  EXPECT_TRUE(Matches("::1/128", "[::1]:1"));
+  EXPECT_FALSE(Matches("::1/128", "[::2]:1"));
+
+  // An IPv4 address and its IPv4-mapped IPv6 form are the same address.
+  EXPECT_TRUE(Matches("10.0.0.0/8", "[::ffff:10.1.2.3]:80"));
+  EXPECT_FALSE(Matches("10.0.0.0/8", "[::ffff:11.1.2.3]:80"));
+  EXPECT_FALSE(Matches("10.0.0.0/8", "[2001:db8::1]:80"));
+  EXPECT_TRUE(Matches("::ffff:10.0.0.0/104", "10.1.2.3:80"));
+  EXPECT_FALSE(Matches("::ffff:10.0.0.0/104", "11.1.2.3:80"));
+  // Every IPv4 address has an IPv6 form.
+  EXPECT_TRUE(Matches("::/0", "[2001:db8::1]:80"));
+  EXPECT_TRUE(Matches("::/0", "10.1.2.3:80"));
+
+  // A target that is a range is granted by a range that contains it.
+  EXPECT_TRUE(Matches("10.0.0.0/8", "10.0.0.0/8"));
+  EXPECT_TRUE(Matches("10.0.0.0/8", "10.9.0.0/16"));
+  EXPECT_TRUE(Matches("10.0.0.0/8", "10.9.8.7/32"));
+  EXPECT_FALSE(Matches("10.0.0.0/8", "10.0.0.0/7"));
+  EXPECT_FALSE(Matches("10.0.0.0/8", "0.0.0.0/0"));
+  EXPECT_FALSE(Matches("10.0.0.0/8", "11.0.0.0/16"));
+  EXPECT_TRUE(Matches("10.0.0.0/8", "10.9.0.0/16:80"));
+  EXPECT_FALSE(Matches("10.0.0.0/8:80", "10.9.0.0/16"));
+  EXPECT_TRUE(Matches("10.1.2.3", "10.1.2.3/32"));
+  EXPECT_FALSE(Matches("10.1.2.3", "10.1.2.0/24"));
+  EXPECT_TRUE(Matches("fd00::/8", "fd12::/16"));
+  EXPECT_FALSE(Matches("fd00::/8", "fc00::/7"));
+  EXPECT_FALSE(Matches("::/0", "10.0.0.0/8"));
 }
 
 TEST(NetPermissionTest, ResolvedAddresses) {
@@ -265,6 +376,20 @@ TEST(NetPermissionTest, ResolvedAddresses) {
   EXPECT_FALSE(granted("192.0.2.1:443"));
   EXPECT_TRUE(granted("198.51.0.0:443"));
   EXPECT_TRUE(granted("198.51.0.255:443"));
+
+  // Addresses can be resolved when a range contains them.
+  const std::vector<std::string> ranges = {"172.16.0.0/12:443"};
+  permission.Apply(nullptr, ranges, PermissionScope::kNet);
+  EXPECT_TRUE(permission.is_lookup_granted("172.20.1.1"));
+  EXPECT_FALSE(permission.is_lookup_granted("172.32.1.1"));
+
+  // A range is dropped as it was granted.
+  permission.Drop(nullptr, PermissionScope::kNet, "172.16.0.0/12");
+  permission.Drop(nullptr, PermissionScope::kNet, "172.16.0.0/13:443");
+  permission.Drop(nullptr, PermissionScope::kNet, "172.20.1.1:443");
+  EXPECT_TRUE(granted("172.20.1.1:443"));
+  permission.Drop(nullptr, PermissionScope::kNet, "172.31.255.255/12:443");
+  EXPECT_FALSE(granted("172.20.1.1:443"));
 
   // Dropping the rule drops the addresses.
   permission.Drop(nullptr, PermissionScope::kNet, "example.com:443");

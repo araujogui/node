@@ -142,8 +142,8 @@ describe('Permission model config file support', () => {
       const result = await run(
         'config-net-scope.json',
         ...has(undefined, '127.0.0.1:8080', '127.0.0.1:1', '10.0.0.1:1', '[::1]:443', '[::1]:1',
-               'example.com:443', 'example.com:80'));
-      assert.strictEqual(result.stdout.trim(), 'false,true,false,true,true,false,true,false');
+               'example.com:443', 'example.com:80', '192.168.5.5:53', '192.168.5.5:80'));
+      assert.strictEqual(result.stdout.trim(), 'false,true,false,true,true,false,true,false,true,false');
       assert.strictEqual(result.code, 0, result.stderr);
     }
 

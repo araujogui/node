@@ -20,7 +20,20 @@ bool ParsePort(std::string_view text, uint16_t* port) {
   return result.ec == std::errc() && result.ptr == end;
 }
 
+bool ParsePrefix(std::string_view text, int family, uint8_t* prefix) {
+  if (text.empty() || text.size() > 3) return false;
+  const char* end = text.data() + text.size();
+  const auto result = std::from_chars(text.data(), end, *prefix);
+  return result.ec == std::errc() && result.ptr == end &&
+         *prefix <= (family == AF_INET ? 32 : 128);
+}
+
 }  // namespace
+
+int NetRule::prefix_length() const {
+  if (prefix.has_value()) return *prefix;
+  return address.family() == AF_INET ? 32 : 128;
+}
 
 std::vector<std::string> ParseNetAllowList(
     std::span<const std::string> values) {
@@ -82,7 +95,9 @@ bool NormalizeNetHostName(std::string_view name, std::string* normalized) {
 
 bool ParseNetRule(std::string_view text, NetRule* rule) {
   std::string_view host = text;
+  std::string_view prefix;
   std::string_view port;
+  bool has_prefix = false;
   bool has_port = false;
   bool is_ipv6 = false;
 
@@ -90,7 +105,15 @@ bool ParseNetRule(std::string_view text, NetRule* rule) {
     const size_t close = text.find(']');
     if (close == std::string_view::npos) return false;
     host = text.substr(1, close - 1);
-    const std::string_view rest = text.substr(close + 1);
+    std::string_view rest = text.substr(close + 1);
+    if (rest.starts_with('/')) {
+      const size_t colon = rest.find(':');
+      prefix =
+          rest.substr(1, colon == std::string_view::npos ? colon : colon - 1);
+      has_prefix = true;
+      rest = colon == std::string_view::npos ? std::string_view()
+                                             : rest.substr(colon);
+    }
     if (!rest.empty()) {
       if (rest[0] != ':') return false;
       port = rest.substr(1);
@@ -107,18 +130,32 @@ bool ParseNetRule(std::string_view text, NetRule* rule) {
     has_port = true;
   }
 
+  // The prefix length of an address in brackets comes after the brackets.
+  if (!text.starts_with('[')) {
+    if (const size_t slash = host.find('/'); slash != std::string_view::npos) {
+      prefix = host.substr(slash + 1);
+      host = host.substr(0, slash);
+      has_prefix = true;
+    }
+  }
+
   uint16_t port_number = 0;
   if (has_port && !ParsePort(port, &port_number)) return false;
   if (host.empty()) return false;
 
   const std::string address(host);
+  const int family = is_ipv6 ? AF_INET6 : AF_INET;
   rule->host.clear();
-  if (is_ipv6) {
-    if (!SocketAddress::New(AF_INET6, address.c_str(), 0, &rule->address)) {
-      return false;
+  rule->prefix.reset();
+  if (SocketAddress::New(family, address.c_str(), 0, &rule->address)) {
+    if (has_prefix) {
+      uint8_t prefix_length;
+      if (!ParsePrefix(prefix, family, &prefix_length)) return false;
+      rule->prefix = prefix_length;
     }
-  } else if (!SocketAddress::New(AF_INET, address.c_str(), 0, &rule->address) &&
+  } else if (is_ipv6 || has_prefix ||
              !NormalizeNetHostName(host, &rule->host)) {
+    // Only IP addresses form ranges.
     return false;
   }
   rule->port = has_port ? std::optional<uint16_t>(port_number) : std::nullopt;
@@ -134,7 +171,18 @@ bool NetRuleMatches(const NetRule& rule, const NetRule& target) {
   if (rule.port.has_value() && rule.port != target.port) return false;
   if (rule.is_host() != target.is_host()) return false;
   if (rule.is_host()) return rule.host == target.host;
-  return rule.address.is_match(target.address);
+  if (!rule.prefix.has_value() && !target.prefix.has_value()) {
+    return rule.address.is_match(target.address);
+  }
+  if (target.prefix.has_value()) {
+    // A range is only contained in a range of the same family that is at
+    // least as large.
+    if (rule.address.family() != target.address.family() ||
+        rule.prefix_length() > target.prefix_length()) {
+      return false;
+    }
+  }
+  return target.address.is_in_network(rule.address, rule.prefix_length());
 }
 
 bool NetPermission::Entry::HasResolved(const SocketAddress& address) const {
@@ -176,8 +224,10 @@ void NetPermission::Drop(Environment* env,
       return false;
     }
     if (rule.is_host()) return rule.host == dropped.host;
+    // The same range, whichever of its addresses it was written with.
     return rule.address.family() == dropped.address.family() &&
-           rule.address.is_match(dropped.address);
+           rule.prefix == dropped.prefix &&
+           rule.address.is_in_network(dropped.address, rule.prefix_length());
   });
 }
 
@@ -210,8 +260,10 @@ bool NetPermission::is_lookup_granted(std::string_view name) const {
   return std::ranges::any_of(rules_, [&](const Entry& entry) {
     const NetRule& rule = entry.rule;
     if (target.is_host()) return rule.host == target.host;
-    return rule.is_host() ? entry.HasResolved(target.address)
-                          : rule.address.is_match(target.address);
+    if (rule.is_host()) return entry.HasResolved(target.address);
+    NetRule any_port = rule;
+    any_port.port.reset();
+    return NetRuleMatches(any_port, target);
   });
 }
 

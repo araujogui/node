@@ -405,6 +405,9 @@ added: v25.0.0
 changes:
   - version: REPLACEME
     pr-url: https://github.com/nodejs/node/pull/REPLACEME
+    description: The flag accepts the ranges of IP addresses to allow.
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/REPLACEME
     description: The flag accepts the host names to allow.
   - version: REPLACEME
     pr-url: https://github.com/nodejs/node/pull/REPLACEME
@@ -431,12 +434,16 @@ The valid values are:
   names under it, such as `www.example.com`.
 * An IP address, for example `--allow-net=127.0.0.1` or `--allow-net=::1`. It
   allows every port of that address.
-* A host name or an IP address, and a port, for example
-  `--allow-net=example.com:443`, `--allow-net=127.0.0.1:8080` or
-  `--allow-net=[::1]:8080`. It allows that port only.
+* A range of IP addresses in CIDR notation, for example
+  `--allow-net=10.0.0.0/8` or `--allow-net=fd00::/8`. It allows every port of
+  the addresses in that range.
+* Any of the above and a port, for example `--allow-net=example.com:443`,
+  `--allow-net=127.0.0.1:8080`, `--allow-net=[::1]:8080`,
+  `--allow-net=10.0.0.0/8:443` or `--allow-net=[fd00::]/8:443`. It allows that
+  port only.
 
 Multiple values can be passed by repeating the flag, or by separating them with
-commas: `--allow-net=example.com:443,127.0.0.1:8080`. See
+commas: `--allow-net=example.com:443,10.0.0.0/8`. See
 [Network permissions][] for details.
 
 Example:
