@@ -3202,6 +3202,10 @@ added: v20.0.0
 changes:
   - version: REPLACEME
     pr-url: https://github.com/nodejs/node/pull/REPLACEME
+    description: The `net` scope accepts a range of IP addresses as
+                 `reference`.
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/REPLACEME
     description: The `net` scope accepts a host name as `reference`.
   - version: REPLACEME
     pr-url: https://github.com/nodejs/node/pull/REPLACEME
@@ -3230,11 +3234,12 @@ For File System scopes, a `URL` reference must use the `file:` protocol and is
 converted to a path, while a `Uint8Array` reference is treated as the raw bytes
 of a path.
 
-For the `net` scope, the reference is a host name or an IP address that may be
-followed by a port, such as `example.com`, `example.com:443`, `127.0.0.1:8080`,
-`::1`, or `[::1]:8080`. Without a port, it stands for every port of the host. A
-`URL` reference stands for its host and its port, or for the default port of
-its protocol. See [Network permissions][].
+For the `net` scope, the reference is a host name, an IP address, or a range of
+IP addresses in CIDR notation, that may be followed by a port, such as
+`example.com`, `example.com:443`, `127.0.0.1:8080`, `::1`, `[::1]:8080`, or
+`10.0.0.0/8`. Without a port, it stands for every port of the host. A range
+stands for every address in it. A `URL` reference stands for its host and its
+port, or for the default port of its protocol. See [Network permissions][].
 
 Other scopes ignore the reference.
 
@@ -3313,6 +3318,9 @@ granted. The reference passed to `drop()` must match the original grant:
   cannot drop access to one of its ports. If it was granted for a port
   (e.g. `--allow-net=example.com:443`), the reference must include that port.
   The addresses a host name resolved to cannot be dropped on their own.
+* If a range of IP addresses was granted (e.g. `--allow-net=10.0.0.0/8`), you
+  cannot drop access to the addresses or to the smaller ranges in it. You must
+  drop the same range that was granted.
 
 The available scopes are the same as [`process.permission.has()`][]:
 

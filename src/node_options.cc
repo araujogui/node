@@ -343,8 +343,9 @@ void EnvironmentOptions::CheckOptions(std::vector<std::string>* errors,
 
   for (const std::string& rule : permission::ParseNetAllowList(allow_net)) {
     if (!permission::IsValidNetAllowRule(rule)) {
-      errors->push_back("--allow-net must be '*', or IP addresses and host "
-                        "names that may each be followed by a port");
+      errors->push_back("--allow-net must be '*', or IP addresses, IP address "
+                        "ranges and host names that may each be followed by "
+                        "a port");
       break;
     }
   }

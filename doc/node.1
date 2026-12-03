@@ -272,12 +272,17 @@ names under it, such as \fBwww.example.com\fR.
 An IP address, for example \fB--allow-net=127.0.0.1\fR or \fB--allow-net=::1\fR. It
 allows every port of that address.
 .It
-A host name or an IP address, and a port, for example
-\fB--allow-net=example.com:443\fR, \fB--allow-net=127.0.0.1:8080\fR or
-\fB--allow-net=[::1]:8080\fR. It allows that port only.
+A range of IP addresses in CIDR notation, for example
+\fB--allow-net=10.0.0.0/8\fR or \fB--allow-net=fd00::/8\fR. It allows every port of
+the addresses in that range.
+.It
+Any of the above and a port, for example \fB--allow-net=example.com:443\fR,
+\fB--allow-net=127.0.0.1:8080\fR, \fB--allow-net=[::1]:8080\fR,
+\fB--allow-net=10.0.0.0/8:443\fR or \fB--allow-net=[fd00::]/8:443\fR. It allows that
+port only.
 .El
 Multiple values can be passed by repeating the flag, or by separating them with
-commas: \fB--allow-net=example.com:443,127.0.0.1:8080\fR. See
+commas: \fB--allow-net=example.com:443,10.0.0.0/8\fR. See
 Network permissions for details.
 Example:
 .Bd -literal

@@ -416,8 +416,10 @@ The valid arguments for the flag are:
 * A host name, such as `example.com`. It allows every port of that host.
 * An IP address, such as `127.0.0.1` or `::1`. It allows every port of that
   address.
-* A host name or an IP address, and a port, such as `example.com:443`,
-  `127.0.0.1:8080` or `[::1]:8080`. It allows that port only.
+* A range of IP addresses in CIDR notation, such as `10.0.0.0/8` or
+  `fd00::/8`. It allows every port of the addresses in that range.
+* Any of the above and a port, such as `example.com:443`, `127.0.0.1:8080`,
+  `[::1]:8080`, `10.0.0.0/8:443` or `[fd00::]/8:443`. It allows that port only.
 
 Multiple values can be passed by repeating the flag, or by separating them with
 commas. The value must directly follow the flag, as in
@@ -463,6 +465,12 @@ An IPv4 address and its IPv4-mapped IPv6 form (`::ffff:127.0.0.1`) are the same
 address. No other addresses are treated as equivalent: allowing `0.0.0.0` does
 not allow `127.0.0.1`.
 
+A range is the set of addresses that share the given number of leading bits
+with the given address: `10.0.0.0/8` is every address from `10.0.0.0` to
+`10.255.255.255`. `0.0.0.0/0` is every IPv4 address. As every IPv4 address has
+an IPv6 form, `::/0` is every IPv4 and IPv6 address. Neither allows resolving
+host names, which have to be allowed by name.
+
 Only `--allow-net` without a value, or with `*`, allows what is not an
 operation on a host. With a list of hosts:
 
@@ -470,13 +478,14 @@ operation on a host. With a list of hosts:
 * Sockets cannot be created from file descriptors other than the standard
   streams and the IPC channel.
 
-[`permission.has()`][] accepts a host name or an IP address, with or without a
-port, as the reference of the `net` scope. A host without a port stands for
-every port of that host. A `URL` stands for its host and its port, or for the
-default port of its protocol:
+[`permission.has()`][] accepts a host name, an IP address or a range of IP
+addresses, with or without a port, as the reference of the `net` scope. A host
+without a port stands for every port of that host, and a range stands for every
+address in it. A `URL` stands for its host and its port, or for the default
+port of its protocol:
 
 ```js
-// node --permission --allow-net=example.com:443,127.0.0.1:8080,10.0.0.5 index.js
+// node --permission --allow-net=example.com:443,127.0.0.1:8080,10.0.0.0/8 index.js
 process.permission.has('net'); // false
 process.permission.has('net', 'example.com:443'); // true
 process.permission.has('net', new URL('https://example.com/')); // true
@@ -484,11 +493,14 @@ process.permission.has('net', 'example.com'); // false
 process.permission.has('net', '127.0.0.1:8080'); // true
 process.permission.has('net', '127.0.0.1:8081'); // false
 process.permission.has('net', '10.0.0.5'); // true
+process.permission.has('net', '10.20.0.0/16'); // true
+process.permission.has('net', '0.0.0.0/0'); // false
 ```
 
 [`permission.drop()`][] revokes a value that was passed to `--allow-net`, given
-the same host and port. Dropping a host name also drops the addresses it was
-resolved to:
+the same host and port. A range can only be dropped as a whole, not the
+addresses or the smaller ranges in it. Dropping a host name also drops the
+addresses it was resolved to:
 
 ```js
 process.permission.drop('net', 'example.com:443');

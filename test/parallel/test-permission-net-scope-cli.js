@@ -73,6 +73,19 @@ const print = (...references) => [
   assert.strictEqual(stdout, 'false,true,false,true,true,false,false');
 }
 
+// Ranges of IP addresses
+{
+  const { status, stdout, stderr } = run([
+    '--allow-net=10.0.0.0/8,192.168.1.0/24:443',
+    '--allow-net=[fd00::]/8:53,2001:db8::/32',
+    ...print(undefined, '10.1.2.3:80', '11.1.2.3:80', '192.168.1.9:443',
+             '192.168.1.9:80', '[fd12::1]:53', '[fd12::1]:80',
+             '[2001:db8::9]:80', '[2001:db9::9]:80'),
+  ]);
+  assert.strictEqual(status, 0, stderr);
+  assert.strictEqual(stdout, 'false,true,false,true,false,true,false,true,false');
+}
+
 // A rule next to `*` does not narrow it.
 {
   const { status, stdout, stderr } = run(
@@ -110,7 +123,8 @@ for (const value of [
   '127.1',
   '127.0.0.1:port',
   '127.0.0.1:65536',
-  '127.0.0.1/8',
+  '127.0.0.1/33',
+  'example.com/24',
   '127.0.0.1,not/valid',
   '[::1',
   '[localhost]:80',
