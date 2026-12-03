@@ -208,8 +208,13 @@ class GetAddrInfoReqWrap final : public ReqWrap<uv_getaddrinfo_t> {
 
   uint8_t order() const { return order_; }
 
+  // The name being resolved. Only set when the permission model is enabled.
+  const std::string& hostname() const { return hostname_; }
+  void set_hostname(std::string_view hostname) { hostname_ = hostname; }
+
  private:
   const uint8_t order_;
+  std::string hostname_;
 };
 
 class GetNameInfoReqWrap final : public ReqWrap<uv_getnameinfo_t> {
@@ -253,10 +258,9 @@ class QueryWrap final : public AsyncWrap {
   void AresQuery(const char* name,
                  ares_dns_class_t dnsclass,
                  ares_dns_rec_type_t type) {
-    permission::PermissionScope scope = permission::PermissionScope::kNet;
     Environment* env_holder = env();
 
-    if (!env_holder->permission()->is_granted(env_holder, scope, name))
+    if (!env_holder->permission()->is_net_lookup_granted(env_holder, name))
         [[unlikely]] {
       QueuePermissionModelResponseCallback(name);
       return;

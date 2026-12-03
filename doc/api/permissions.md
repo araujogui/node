@@ -82,7 +82,7 @@ using the [`--allow-child-process`][] and [`--allow-worker`][] respectively.
 To grant access to environment variables, use [`--allow-env`][].
 
 To allow network access, use [`--allow-net`][], which can be limited to a list
-of IP addresses and ports (see [Network permissions][]). For allowing native
+of hosts and ports (see [Network permissions][]). For allowing native
 addons
 when using permission model, use the [`--allow-addons`][]
 flag. For WASI, use the [`--allow-wasi`][] flag. For FFI, use the
@@ -404,26 +404,49 @@ programs.
 
 When the Permission Model is enforced, the process cannot use the network
 unless [`--allow-net`][] is passed. On its own, the flag allows all network
-access. Given a list of IP addresses, it allows access to those addresses only:
+access. Given a list of hosts, it allows access to those hosts only:
 
 ```console
-$ node --permission --allow-net=127.0.0.1:8080 --allow-net=10.0.0.5 index.js
+$ node --permission --allow-net=example.com:443 --allow-net=127.0.0.1 index.js
 ```
 
 The valid arguments for the flag are:
 
 * `*` - Allows all network access.
+* A host name, such as `example.com`. It allows every port of that host.
 * An IP address, such as `127.0.0.1` or `::1`. It allows every port of that
   address.
-* An IP address and a port, such as `127.0.0.1:8080` or `[::1]:8080`. It allows
-  that port of that address only.
+* A host name or an IP address, and a port, such as `example.com:443`,
+  `127.0.0.1:8080` or `[::1]:8080`. It allows that port only.
 
 Multiple values can be passed by repeating the flag, or by separating them with
-commas. The value must directly follow the flag, as in `--allow-net=127.0.0.1`.
+commas. The value must directly follow the flag, as in
+`--allow-net=example.com`.
 
-The same list applies to outgoing and to incoming traffic. Connecting to an
-address, sending datagrams to it, and binding a server or a socket to it all
-require a value that allows the address and the port:
+A host name allows that name only, and not the names under it:
+`--allow-net=example.com` does not allow `www.example.com`. Host names are
+compared without regard to case, and internationalized names in their ASCII
+form.
+
+Allowing a host name allows two things:
+
+* Resolving the name, with [`dns.lookup()`][], which `net`, `tls`, `http`,
+  `https`, `fetch()`, and `WebSocket` use to connect to a host, and with the
+  [`dns.resolve()`][] family of functions.
+* Connecting to the addresses that [`dns.lookup()`][] resolved the name to, on
+  the port of the value, if it has one. Node.js remembers the addresses each
+  allowed name was resolved to. An address that was obtained in another way,
+  for example from [`dns.resolve4()`][] or from a custom `lookup` function, is
+  not allowed unless it is listed itself.
+
+Access is thus given to whatever addresses the name resolves to. An allowed
+name that resolves to `127.0.0.1` gives access to `127.0.0.1` on the port of
+the value. List IP addresses instead of host names when name resolution is not
+trusted.
+
+The same list applies to outgoing and to incoming traffic. Connecting to a
+host, sending datagrams to it, and binding a server or a socket to it all
+require a value that allows the host and the port:
 
 * `--allow-net=127.0.0.1:8080` allows connecting to port 8080 of `127.0.0.1`
   and listening on port 8080 of `127.0.0.1`.
@@ -440,36 +463,36 @@ An IPv4 address and its IPv4-mapped IPv6 form (`::ffff:127.0.0.1`) are the same
 address. No other addresses are treated as equivalent: allowing `0.0.0.0` does
 not allow `127.0.0.1`.
 
-Only `--allow-net` without a value, or with `*`, allows anything that is not an
-operation on an IP address. With a list of addresses:
+Only `--allow-net` without a value, or with `*`, allows what is not an
+operation on a host. With a list of hosts:
 
-* Host names cannot be resolved, so connecting to `localhost` or to
-  `example.com` is denied. Connect to an IP address instead.
 * Unix domain sockets and Windows named pipes cannot be used.
 * Sockets cannot be created from file descriptors other than the standard
   streams and the IPC channel.
 
-[`permission.has()`][] accepts an IP address, with or without a port,
-as the reference of the `net` scope. An address without a port stands for every
-port of that address. A `URL` stands for its host and its port, or for the
+[`permission.has()`][] accepts a host name or an IP address, with or without a
+port, as the reference of the `net` scope. A host without a port stands for
+every port of that host. A `URL` stands for its host and its port, or for the
 default port of its protocol:
 
 ```js
-// node --permission --allow-net=127.0.0.1:8080,10.0.0.5 index.js
+// node --permission --allow-net=example.com:443,127.0.0.1:8080,10.0.0.5 index.js
 process.permission.has('net'); // false
+process.permission.has('net', 'example.com:443'); // true
+process.permission.has('net', new URL('https://example.com/')); // true
+process.permission.has('net', 'example.com'); // false
 process.permission.has('net', '127.0.0.1:8080'); // true
 process.permission.has('net', '127.0.0.1:8081'); // false
-process.permission.has('net', '127.0.0.1'); // false
 process.permission.has('net', '10.0.0.5'); // true
-process.permission.has('net', new URL('http://10.0.0.5/')); // true
 ```
 
 [`permission.drop()`][] revokes a value that was passed to `--allow-net`, given
-the same address and port:
+the same host and port. Dropping a host name also drops the addresses it was
+resolved to:
 
 ```js
-process.permission.drop('net', '127.0.0.1:8080');
-process.permission.has('net', '127.0.0.1:8080'); // false
+process.permission.drop('net', 'example.com:443');
+process.permission.has('net', 'example.com:443'); // false
 ```
 
 #### Configuration file support
@@ -488,7 +511,7 @@ Example `node.config.json`:
     "allow-fs-write": ["./bar"],
     "allow-child-process": true,
     "allow-worker": true,
-    "allow-net": ["127.0.0.1:8080"],
+    "allow-net": ["example.com:443", "127.0.0.1:8080"],
     "allow-addons": false,
     "allow-ffi": false,
     "allow-openssl-store": false
@@ -655,6 +678,9 @@ Developers relying on --permission to sandbox untrusted code should be aware tha
 [`--permission`]: cli.md#--permission
 [`--use-env-proxy`]: cli.md#--use-env-proxy
 [`crypto.createPrivateKey()`]: crypto.md#cryptocreateprivatekeykey
+[`dns.lookup()`]: dns.md#dnslookuphostname-options-callback
+[`dns.resolve()`]: dns.md#dnsresolvehostname-rrtype-callback
+[`dns.resolve4()`]: dns.md#dnsresolve4hostname-options-callback
 [`npx`]: https://docs.npmjs.com/cli/commands/npx
 [`permission.drop()`]: process.md#processpermissiondropscope-reference
 [`permission.has()`]: process.md#processpermissionhasscope-reference

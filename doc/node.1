@@ -257,23 +257,28 @@ network by default.
 Attempts to do so will throw an \fBERR_ACCESS_DENIED\fR unless the
 user explicitly passes the \fB--allow-net\fR flag when starting Node.js.
 Without a value, \fB--allow-net\fR allows all network access. With a value, it
-allows access to the given IP addresses only. The value must directly follow
-the flag, as in \fB--allow-net=127.0.0.1\fR: the argument that comes after
-\fB--allow-net\fR is never taken as its value.
+allows access to the given hosts only. The value must directly follow the flag,
+as in \fB--allow-net=example.com\fR: the argument that comes after \fB--allow-net\fR is
+never taken as its value.
 The valid values are:
 .Bl -bullet
 .It
 \fB*\fR - Allows all network access, same as \fB--allow-net\fR.
 .It
+A host name, for example \fB--allow-net=example.com\fR. It allows resolving that
+name, and every port of the addresses it resolves to. It does not allow the
+names under it, such as \fBwww.example.com\fR.
+.It
 An IP address, for example \fB--allow-net=127.0.0.1\fR or \fB--allow-net=::1\fR. It
 allows every port of that address.
 .It
-An IP address and a port, for example \fB--allow-net=127.0.0.1:8080\fR or
-\fB--allow-net=[::1]:8080\fR. It allows that port of that address only.
+A host name or an IP address, and a port, for example
+\fB--allow-net=example.com:443\fR, \fB--allow-net=127.0.0.1:8080\fR or
+\fB--allow-net=[::1]:8080\fR. It allows that port only.
 .El
 Multiple values can be passed by repeating the flag, or by separating them with
-commas: \fB--allow-net=127.0.0.1:8080,10.0.0.5\fR. See Network permissions for
-details.
+commas: \fB--allow-net=example.com:443,127.0.0.1:8080\fR. See
+Network permissions for details.
 Example:
 .Bd -literal
 const http = require('node:http');
@@ -291,19 +296,17 @@ Error: connect ERR_ACCESS_DENIED Access to this API has been restricted. Use --a
 }
 .Ed
 .Bd -literal
-const net = require('node:net');
-
-net.connect(8080, '127.0.0.1').on('connect', () => {
-  console.log('connected to port 8080');
+fetch('https://example.com/').then((response) => {
+  console.log(response.status);
 });
-net.connect(8081, '127.0.0.1').on('error', (err) => {
-  console.log(err.code);
+fetch('https://example.org/').catch((err) => {
+  console.log(err.cause.code);
 });
 .Ed
 .Bd -literal
-$ node --permission --allow-net=127.0.0.1:8080 index.js
+$ node --permission --allow-net=example.com:443 index.js
 ERR_ACCESS_DENIED
-connected to port 8080
+200
 .Ed
 .
 .It Fl -allow-openssl-store

@@ -405,6 +405,9 @@ added: v25.0.0
 changes:
   - version: REPLACEME
     pr-url: https://github.com/nodejs/node/pull/REPLACEME
+    description: The flag accepts the host names to allow.
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/REPLACEME
     description: The flag accepts the IP addresses and ports to allow.
 -->
 
@@ -416,21 +419,25 @@ Attempts to do so will throw an `ERR_ACCESS_DENIED` unless the
 user explicitly passes the `--allow-net` flag when starting Node.js.
 
 Without a value, `--allow-net` allows all network access. With a value, it
-allows access to the given IP addresses only. The value must directly follow
-the flag, as in `--allow-net=127.0.0.1`: the argument that comes after
-`--allow-net` is never taken as its value.
+allows access to the given hosts only. The value must directly follow the flag,
+as in `--allow-net=example.com`: the argument that comes after `--allow-net` is
+never taken as its value.
 
 The valid values are:
 
 * `*` - Allows all network access, same as `--allow-net`.
+* A host name, for example `--allow-net=example.com`. It allows resolving that
+  name, and every port of the addresses it resolves to. It does not allow the
+  names under it, such as `www.example.com`.
 * An IP address, for example `--allow-net=127.0.0.1` or `--allow-net=::1`. It
   allows every port of that address.
-* An IP address and a port, for example `--allow-net=127.0.0.1:8080` or
-  `--allow-net=[::1]:8080`. It allows that port of that address only.
+* A host name or an IP address, and a port, for example
+  `--allow-net=example.com:443`, `--allow-net=127.0.0.1:8080` or
+  `--allow-net=[::1]:8080`. It allows that port only.
 
 Multiple values can be passed by repeating the flag, or by separating them with
-commas: `--allow-net=127.0.0.1:8080,10.0.0.5`. See [Network permissions][] for
-details.
+commas: `--allow-net=example.com:443,127.0.0.1:8080`. See
+[Network permissions][] for details.
 
 Example:
 
@@ -452,20 +459,18 @@ Error: connect ERR_ACCESS_DENIED Access to this API has been restricted. Use --a
 ```
 
 ```js
-const net = require('node:net');
-
-net.connect(8080, '127.0.0.1').on('connect', () => {
-  console.log('connected to port 8080');
+fetch('https://example.com/').then((response) => {
+  console.log(response.status);
 });
-net.connect(8081, '127.0.0.1').on('error', (err) => {
-  console.log(err.code);
+fetch('https://example.org/').catch((err) => {
+  console.log(err.cause.code);
 });
 ```
 
 ```console
-$ node --permission --allow-net=127.0.0.1:8080 index.js
+$ node --permission --allow-net=example.com:443 index.js
 ERR_ACCESS_DENIED
-connected to port 8080
+200
 ```
 
 ### `--allow-openssl-store`

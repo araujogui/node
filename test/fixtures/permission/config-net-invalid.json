@@ -1,5 +1,5 @@
 {
   "permission": {
-    "allow-net": ["example.com"]
+    "allow-net": ["*.example.com"]
   }
 }

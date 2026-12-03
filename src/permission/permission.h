@@ -22,6 +22,8 @@ class FSReqBase;
 
 namespace permission {
 
+class NetPermission;
+
 #define THROW_IF_INSUFFICIENT_PERMISSIONS(env, perm, resource, ...)            \
   do {                                                                         \
     node::Environment* env__ = (env);                                          \
@@ -132,6 +134,19 @@ class Permission {
     return is_whole_scope_granted(env, permission, res.name);
   }
 
+  // Whether resolving `name`, a host name or an IP address, is granted by the
+  // net scope.
+  FORCE_INLINE bool is_net_lookup_granted(Environment* env,
+                                          std::string_view name) const {
+    if (!enabled_) [[likely]] {
+      return true;
+    }
+    return is_net_lookup_scope_granted(env, name);
+  }
+
+  // The net scope, for recording the addresses host names are resolved to.
+  NetPermission* net() const { return net_permission_.get(); }
+
   // The check alone, without the diagnostics channel message a denial
   // publishes: for threads other than the one that owns `env`, which
   // report their denials from that thread with PublishDenied(). Only the
@@ -178,6 +193,9 @@ class Permission {
                                             PermissionScope permission,
                                             std::string_view res) const;
 
+  COLD_NOINLINE bool is_net_lookup_scope_granted(Environment* env,
+                                                 std::string_view name) const;
+
   BaseObjectPtr<diagnostics_channel::Channel> GetOrCreateChannel(
       Environment* env, PermissionScope scope) const;
   // Publishes a denial (or a drop) of `res` to the scope's channel
@@ -192,6 +210,8 @@ class Permission {
   std::array<std::shared_ptr<PermissionBase>, kPermissionCount> nodes_;
   // Also stored in nodes_, kept here for the file system scope to consult.
   std::shared_ptr<EnvPermission> env_permission_;
+  // Also stored in nodes_, kept here for what the net scope alone can do.
+  std::shared_ptr<NetPermission> net_permission_;
   bool enabled_;
   bool warning_only_;
   mutable bool publishing_ = false;

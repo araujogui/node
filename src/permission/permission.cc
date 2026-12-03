@@ -267,9 +267,9 @@ Permission::Permission() : enabled_(false), warning_only_(false) {
   FFI_PERMISSIONS(V)
   OPENSSL_STORE_PERMISSIONS(V)
 #undef V
+  net_permission_ = std::make_shared<NetPermission>();
 #define V(Name, _, __, ___)                                                    \
-  nodes_[static_cast<size_t>(PermissionScope::k##Name)] =                      \
-      std::make_shared<NetPermission>();
+  nodes_[static_cast<size_t>(PermissionScope::k##Name)] = net_permission_;
   NET_PERMISSIONS(V)
 #undef V
   env_permission_ = std::make_shared<EnvPermission>();
@@ -385,6 +385,13 @@ bool Permission::is_whole_scope_granted(Environment* env,
                                         std::string_view res) const {
   const bool result = is_granted_quiet(env, permission, "");
   if (!result) Publish(env, permission, res, /*dropped=*/false);
+  return result;
+}
+
+bool Permission::is_net_lookup_scope_granted(Environment* env,
+                                             std::string_view name) const {
+  const bool result = net_permission_->is_lookup_granted(name);
+  if (!result) Publish(env, PermissionScope::kNet, name, /*dropped=*/false);
   return result;
 }
 
