@@ -189,7 +189,8 @@ Each message is an object with the following properties:
 
 * `permission` {string} The name of the denied permission scope.
 * `resource` {string} The resource that access was denied to (e.g. a file path
-  or host).
+  or host). For network operations on an IP address, this is the address and
+  port, such as `127.0.0.1:8080` or `[::1]:8080`.
 * `drop` {boolean|undefined} `true` when the message was published by
   [`permission.drop()`][] rather than by a failed permission check.
 

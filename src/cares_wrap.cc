@@ -2088,10 +2088,10 @@ void GetNameInfo(const FunctionCallbackInfo<Value>& args) {
       "ip", TRACE_STR_COPY(*ip), "port", port);
 
   int err = 0;
+  const std::string resource = permission::NetResource(ip.ToStringView(), port);
   if (!env->permission()->is_granted(
-          env, permission::PermissionScope::kNet, ip.ToStringView()))
-      [[unlikely]] {
-    req_wrap->InsufficientPermissionError(*ip);
+          env, permission::PermissionScope::kNet, resource)) [[unlikely]] {
+    req_wrap->InsufficientPermissionError(resource);
   } else {
     err = req_wrap->Dispatch(uv_getnameinfo,
                              AfterGetNameInfo,

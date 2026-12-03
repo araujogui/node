@@ -13,6 +13,7 @@
 
 #include <openssl/ssl.h>
 
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -150,6 +151,9 @@ class DTLSEndpoint final : public HandleWrap {
                         const SocketAddress& remote);
 
   uv_udp_t handle_;
+  // The address and port passed to Bind(), as network permission checks
+  // report them. Empty when the endpoint is not bound.
+  std::string bound_net_resource_;
 
   // Reusable receive buffer for uv_udp_recv (see OnAlloc). libuv delivers one
   // datagram at a time and OnRecv consumes each before the next OnAlloc, so a

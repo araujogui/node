@@ -311,14 +311,18 @@ void UDPWrap::DoBind(const FunctionCallbackInfo<Value>& args, int family) {
   // Check for network permission
   Environment* env = wrap->env();
 
-  ERR_ACCESS_DENIED_IF_INSUFFICIENT_PERMISSIONS(
-      env, permission::PermissionScope::kNet, address.ToStringView(), args);
-
   Local<Context> ctx = args.GetIsolate()->GetCurrentContext();
   uint32_t port, flags;
   if (!args[1]->Uint32Value(ctx).To(&port) ||
       !args[2]->Uint32Value(ctx).To(&flags))
     return;
+
+  ERR_ACCESS_DENIED_IF_INSUFFICIENT_PERMISSIONS(
+      env,
+      permission::PermissionScope::kNet,
+      permission::NetResource(address.ToStringView(), port),
+      args);
+
   struct sockaddr_storage addr_storage;
   int err = sockaddr_for_family(family, address.out(), port, &addr_storage);
   if (err == 0) {
@@ -340,13 +344,6 @@ void UDPWrap::DoConnect(const FunctionCallbackInfo<Value>& args, int family) {
   ASSIGN_OR_RETURN_UNWRAP(
       &wrap, args.This(), args.GetReturnValue().Set(UV_EBADF));
 
-  // Check for network permission
-  Environment* env = wrap->env();
-  THROW_IF_INSUFFICIENT_PERMISSIONS(env,
-                                    permission::PermissionScope::kNet,
-                                    "",
-                                    args.GetReturnValue().Set(UV_EACCES));
-
   CHECK_EQ(args.Length(), 2);
 
   node::Utf8Value address(args.GetIsolate(), args[0]);
@@ -354,6 +351,15 @@ void UDPWrap::DoConnect(const FunctionCallbackInfo<Value>& args, int family) {
   uint32_t port;
   if (!args[1]->Uint32Value(ctx).To(&port))
     return;
+
+  // Check for network permission
+  Environment* env = wrap->env();
+  THROW_IF_INSUFFICIENT_PERMISSIONS(
+      env,
+      permission::PermissionScope::kNet,
+      permission::NetResource(address.ToStringView(), port),
+      args.GetReturnValue().Set(UV_EACCES));
+
   struct sockaddr_storage addr_storage;
   int err = sockaddr_for_family(family, address.out(), port, &addr_storage);
   if (err == 0) {
@@ -544,12 +550,6 @@ void UDPWrap::DoSend(const FunctionCallbackInfo<Value>& args, int family) {
   ASSIGN_OR_RETURN_UNWRAP(
       &wrap, args.This(), args.GetReturnValue().Set(UV_EBADF));
 
-  // Check for network permission
-  THROW_IF_INSUFFICIENT_PERMISSIONS(env,
-                                    permission::PermissionScope::kNet,
-                                    "",
-                                    args.GetReturnValue().Set(UV_EACCES));
-
   CHECK(args.Length() == 4 || args.Length() == 6);
   CHECK(args[0]->IsObject());
   CHECK(args[1]->IsArray());
@@ -564,6 +564,24 @@ void UDPWrap::DoSend(const FunctionCallbackInfo<Value>& args, int family) {
   } else {
     // send(req, list, list.length, hasCallback)
     CHECK(args[3]->IsBoolean());
+  }
+
+  // Check for network permission
+  if (env->permission()->enabled()) [[unlikely]] {
+    std::string resource;
+    if (sendto) {
+      node::Utf8Value address(env->isolate(), args[4]);
+      resource = permission::NetResource(address.ToStringView(),
+                                         args[3].As<Uint32>()->Value());
+    } else {
+      // The address is empty when the socket is not connected.
+      const SocketAddress peer = wrap->GetPeerName();
+      if (peer.family() != AF_UNSPEC) resource = peer.ToString();
+    }
+    THROW_IF_INSUFFICIENT_PERMISSIONS(env,
+                                      permission::PermissionScope::kNet,
+                                      resource,
+                                      args.GetReturnValue().Set(UV_EACCES));
   }
 
   Local<Array> chunks = args[1].As<Array>();

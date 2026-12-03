@@ -9,6 +9,7 @@
 #include "permission/permission_base.h"
 
 #include <array>
+#include <string>
 #include <string_view>
 
 namespace node {
@@ -84,6 +85,23 @@ namespace permission {
     }                                                                          \
     MakeCallback(env()->oncomplete_string(), 1, &arg);                         \
   }
+
+// Formats the resource reported by network permission checks for an IP
+// address and port: `127.0.0.1:80` or `[::1]:80`.
+inline std::string NetResource(std::string_view address, uint32_t port) {
+  std::string resource;
+  resource.reserve(address.size() + 8);
+  if (address.find(':') != std::string_view::npos) {
+    resource += '[';
+    resource += address;
+    resource += ']';
+  } else {
+    resource += address;
+  }
+  resource += ':';
+  resource += std::to_string(port);
+  return resource;
+}
 
 class Permission {
  public:

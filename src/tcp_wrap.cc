@@ -501,12 +501,16 @@ void TCPWrap::Bind(const FunctionCallbackInfo<Value>& args,
       &wrap, args.This(), args.GetReturnValue().Set(UV_EBADF));
   Environment* env = wrap->env();
 
-  THROW_IF_INSUFFICIENT_PERMISSIONS(env, permission::PermissionScope::kNet, "");
-
   node::Utf8Value ip_address(env->isolate(), args[0]);
   int port;
   unsigned int flags = 0;
   if (!args[1]->Int32Value(env->context()).To(&port)) return;
+
+  std::string resource =
+      permission::NetResource(ip_address.ToStringView(), port);
+  THROW_IF_INSUFFICIENT_PERMISSIONS(
+      env, permission::PermissionScope::kNet, resource);
+
   if (args.Length() >= 3 && args[2]->IsUint32()) {
     if (!args[2]->Uint32Value(env->context()).To(&flags)) return;
     // Can not set IPV6 flags on IPV4 socket
@@ -521,6 +525,7 @@ void TCPWrap::Bind(const FunctionCallbackInfo<Value>& args,
   if (err == 0) {
     err = uv_tcp_bind(
         &wrap->handle_, reinterpret_cast<const sockaddr*>(&addr), flags);
+    if (err == 0) wrap->bound_net_resource_ = std::move(resource);
   }
   args.GetReturnValue().Set(err);
 }
@@ -541,7 +546,8 @@ void TCPWrap::Listen(const FunctionCallbackInfo<Value>& args) {
   int backlog;
   if (!args[0]->Int32Value(env->context()).To(&backlog)) return;
 
-  THROW_IF_INSUFFICIENT_PERMISSIONS(env, permission::PermissionScope::kNet, "");
+  THROW_IF_INSUFFICIENT_PERMISSIONS(
+      env, permission::PermissionScope::kNet, wrap->bound_net_resource_);
 
   int err = uv_listen(
       reinterpret_cast<uv_stream_t*>(&wrap->handle_), backlog, OnConnection);
@@ -577,7 +583,10 @@ void TCPWrap::Connect(const FunctionCallbackInfo<Value>& args,
   node::Utf8Value ip_address(env->isolate(), args[1]);
 
   ERR_ACCESS_DENIED_IF_INSUFFICIENT_PERMISSIONS(
-      env, permission::PermissionScope::kNet, ip_address.ToStringView(), args);
+      env,
+      permission::PermissionScope::kNet,
+      permission::NetResource(ip_address.ToStringView(), port),
+      args);
 
   T addr;
   int err = uv_ip_addr(*ip_address, port, &addr);

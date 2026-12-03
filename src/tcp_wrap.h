@@ -28,6 +28,8 @@
 #include "connection_wrap.h"
 #include "node_messaging.h"
 
+#include <string>
+
 namespace node {
 
 class ExternalReferenceRegistry;
@@ -98,6 +100,10 @@ class TCPWrap : public ConnectionWrap<TCPWrap, uv_tcp_t> {
 
   TCPWrap(Environment* env, v8::Local<v8::Object> object,
           ProviderType provider);
+
+  // The address and port passed to Bind(), as network permission checks
+  // report them. Empty when the handle was not bound through Bind().
+  std::string bound_net_resource_;
 
   static void New(const v8::FunctionCallbackInfo<v8::Value>& args);
   static void SetNoDelay(const v8::FunctionCallbackInfo<v8::Value>& args);
